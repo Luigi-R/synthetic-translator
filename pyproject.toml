@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "schema-to-synth"
+version = "0.1.0"
+description = "Synthetic data from your schemas. FK-aware, air-gapped, 100-row cap."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Elastic-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Luigi" }]
+keywords = [
+    "synthetic-data",
+    "test-data",
+    "data-generation",
+    "fake-data",
+    "openapi",
+    "sql",
+    "faker",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Software Development :: Testing :: Mocking",
+    "Typing :: Typed",
+]
+dependencies = [
+    "sqlglot>=23.0",
+    "faker>=24.0",
+    "click>=8.1",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+]
+
+# [project.urls]
+# Add before publish if you have any of these:
+# Homepage = "https://github.com/yourname/synthdata-gen"
+# Repository = "https://github.com/yourname/synthdata-gen"
+# Issues = "https://github.com/yourname/synthdata-gen/issues"
+
+[project.scripts]
+synthgen = "synthgen.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["synthgen*"]
+exclude = ["tests*", "examples*"]
+
+[tool.setuptools.package-data]
+synthgen = ["py.typed"]

@@ -1,0 +1,23 @@
+# Build artifacts
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.benchmarks/
+pytest-cache-files-*/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Secrets — never commit
+.pypirc
+
+# OS / editor
+.DS_Store
