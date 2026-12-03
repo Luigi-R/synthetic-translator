@@ -21,3 +21,7 @@ env/
 
 # OS / editor
 .DS_Store
+
+# Internal marketing playbook — stays local, never published.
+demo/LINKEDIN_POST.md
+demo/out/

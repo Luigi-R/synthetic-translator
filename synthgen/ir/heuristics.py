@@ -43,7 +43,12 @@ SEMANTIC_PATTERNS: list[tuple[re.Pattern[str], SemanticHint]] = [
     (re.compile(r"(^|_)job[_]?title(_|$)|(^|_)position(_|$)|(^|_)role(_|$)"), SemanticHint.JOB_TITLE),
     (re.compile(r"(^|_)url(_|$)|(^|_)website(_|$)|(^|_)link(_|$)"), SemanticHint.URL),
     (re.compile(r"(^|_)ip[_]?(address)?(_|$)"),                   SemanticHint.IP_ADDRESS),
-    (re.compile(r"(^|_)(price|amount|cost|total)(_|$)"),          SemanticHint.PRICE),
+    # Salary-scale money. Must precede PRICE so a column named
+    # e.g. "annual_compensation_total" is treated as salary-scale
+    # (tens of thousands) rather than price-scale (single digits
+    # to low thousands).
+    (re.compile(r"(^|_)(salary|salaries|wage|wages|compensation|income)(_|$)"), SemanticHint.SALARY),
+    (re.compile(r"(^|_)(price|amount|cost|total|fee|fees|subtotal|charge)(_|$)"), SemanticHint.PRICE),
     (re.compile(r"(^|_)currency(_|$)"),                           SemanticHint.CURRENCY),
     (re.compile(r"(^|_)lat(itude)?(_|$)"),                        SemanticHint.LATITUDE),
     (re.compile(r"(^|_)lon(gitude)?(_|$)|(^|_)lng(_|$)"),         SemanticHint.LONGITUDE),

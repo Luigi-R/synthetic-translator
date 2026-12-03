@@ -33,6 +33,7 @@ from synthgen.generate.base import Generator
 from synthgen.generate.hints import (
     IDENTIFIER_UNIQUE_RATIO as _IDENTIFIER_UNIQUE_RATIO,
     SemanticHandler,
+    derive_email_from_name as _derive_email_from_name,
     format_price as _format_price,
     is_identifier_like as _is_identifier_like,
     semantic_handlers as _semantic_handlers,
@@ -73,7 +74,12 @@ class SchemaOnlyGenerator(Generator):
     name = "schema_only"
 
     # Probability a nullable column actually produces NULL.
-    null_rate: float = 0.05
+    # Probability a nullable column produces NULL in the absence of
+    # explicit overrides or a fingerprint-observed null rate. 0.0 means
+    # "nullable columns are 100% populated unless you say otherwise" —
+    # the right default for first-time users. Set a non-zero value via
+    # overrides.<column>.null_rate when you want realistic nulls.
+    null_rate: float = 0.0
 
     def __init__(
         self,
@@ -114,15 +120,16 @@ class SchemaOnlyGenerator(Generator):
         # any tables.<name>.rows entry in an overrides file.
         if rows_per_table > COMMUNITY_ROW_CAP:
             raise ValueError(
-                f"synthgen caps generation at {COMMUNITY_ROW_CAP} rows "
-                f"per table in this edition (asked for {rows_per_table})."
+                f"Row cap: this edition generates at most "
+                f"{COMMUNITY_ROW_CAP} rows per table (asked for "
+                f"{rows_per_table}). Lower --rows to continue."
             )
         for tname, tovr in self.overrides.tables.items():
             if tovr.rows is not None and tovr.rows > COMMUNITY_ROW_CAP:
                 raise ValueError(
-                    f"synthgen caps generation at {COMMUNITY_ROW_CAP} "
-                    f"rows per table in this edition; overrides for "
-                    f"table '{tname}' asked for {tovr.rows}."
+                    f"Row cap: this edition generates at most "
+                    f"{COMMUNITY_ROW_CAP} rows per table. Overrides set "
+                    f"tables.{tname}.rows={tovr.rows}; lower it to continue."
                 )
 
         # Surface any references to unknown tables/columns up front so the
@@ -489,6 +496,14 @@ class SchemaOnlyGenerator(Generator):
         if (apply_correlation_reorder and tfp is not None
                 and tfp.correlations):
             apply_correlations(rows, table, tfp.correlations, self._rng)
+
+        # Coherence pass: derive email from first_name + last_name so
+        # the on-screen pairing looks like a real person's email, not
+        # Faker's independently-random pick.  Only runs when the table
+        # has first_name + last_name + email columns AND the user did
+        # NOT override the email column explicitly — we don't want to
+        # stomp on a pinned enum or a null_rate override.
+        _derive_email_from_name(rows, table, self.overrides, self._rng)
 
         return rows
 

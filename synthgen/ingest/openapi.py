@@ -188,9 +188,9 @@ class OpenAPIIngester(Ingester):
         if parsed.scheme in ("http", "https"):
             if not self.policy.allow_api_calls:
                 raise PermissionError(
-                    f"Fetching OpenAPI spec from {source!r} requires "
-                    f"policy.allow_api_calls=True. Either download the spec "
-                    f"locally first, or re-run with --allow-api-calls."
+                    f"This edition cannot fetch a spec over the network "
+                    f"({source!r}). Download it locally and pass the file "
+                    f"path to --openapi instead."
                 )
             # SSRF guard — refuse private/metadata hosts unless opted in.
             from synthgen.probe.safety import UnsafeURLError, check_url_safety

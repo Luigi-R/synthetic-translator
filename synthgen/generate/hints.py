@@ -75,6 +75,27 @@ def price_value(f: Faker, c: Column, r: random.Random) -> Any:
     return round(r.uniform(lo, hi), 2)
 
 
+def salary_value(f: Faker, c: Column, r: random.Random) -> Any:
+    """Annual-salary-scale money within the column's declared bounds.
+
+    Without this, a `salary DECIMAL(10,2)` column with no CHECK or
+    overrides draws from the full 10-digit precision range and produces
+    values like $73,703,768.61. Defaults here are a US-ish full-time
+    annual band; explicit column bounds or an overrides min/max always
+    win over them.
+    """
+    lo = c.min_value if c.min_value is not None else 35_000.0
+    hi = c.max_value if c.max_value is not None else 250_000.0
+    if lo > hi:
+        lo, hi = hi, lo
+    value = r.uniform(float(lo), float(hi))
+    # Integer-typed salary columns (stored as whole dollars) shouldn't
+    # come back with cents.
+    if c.type in (DataType.SMALLINT, DataType.INTEGER, DataType.BIGINT):
+        return int(round(value))
+    return round(value, 2)
+
+
 def semantic_handlers() -> dict[SemanticHint, SemanticHandler]:
     """Registry of hint → handler. Built fresh each time so lambdas don't
     accidentally share state across generators."""
@@ -96,6 +117,7 @@ def semantic_handlers() -> dict[SemanticHint, SemanticHandler]:
         SemanticHint.IP_ADDRESS: lambda f, c, r: f.ipv4(),
         SemanticHint.CURRENCY: lambda f, c, r: f.currency_code(),
         SemanticHint.PRICE: price_value,
+        SemanticHint.SALARY: salary_value,
         SemanticHint.LATITUDE: lambda f, c, r: float(f.latitude()),
         SemanticHint.LONGITUDE: lambda f, c, r: float(f.longitude()),
         SemanticHint.CREATED_AT: lambda f, c, r: f.date_time_between(start_date="-2y", end_date="now"),
@@ -153,8 +175,84 @@ __all__ = [
     "example_com_email",
     "fictional_phone",
     "price_value",
+    "salary_value",
     "semantic_handlers",
     "format_price",
     "is_identifier_like",
     "IDENTIFIER_UNIQUE_RATIO",
+    "derive_email_from_name",
 ]
+
+
+# ----------------------------------------------------------------------
+# Post-generation coherence: derive email from first_name + last_name
+# ----------------------------------------------------------------------
+_NAME_COLUMNS = ("first_name", "last_name")
+_EMAIL_COLUMN = "email"
+
+
+def _is_pinned(overrides, table_name: str, col_name: str) -> bool:
+    """True if the user set an explicit values list on this column.
+
+    We don't want to stomp an enum override; null_rate and min/max are
+    fine to layer on top of a derived email.
+    """
+    if overrides is None:
+        return False
+    col = overrides.column(table_name, col_name)
+    return col is not None and col.values is not None
+
+
+def _slugify_name(s: str) -> str:
+    """Lowercase + strip non-[a-z] characters so
+    'O'Brien' -> 'obrien' and 'van der Berg' -> 'vanderberg'."""
+    return "".join(ch for ch in s.lower() if "a" <= ch <= "z")
+
+
+def derive_email_from_name(rows: list, table, overrides, rng) -> None:
+    """Rewrite the email column in-place so it pairs with first/last name.
+
+    Pattern:  '{first}.{last}{suffix}@example.com'
+    where suffix is a small integer ensuring uniqueness WITHIN the table.
+    Case-folded (amy.davenport42@), always under 64 chars for the local
+    part (RFC 5321 limit).
+
+    Trigger conditions (ALL must be true):
+      * table has first_name, last_name, AND email columns
+      * the email column is NOT user-pinned via overrides.values
+      * table has no FK on the email column (FK integrity wins)
+
+    Silently no-op otherwise. Email uniqueness constraint in the schema
+    is honored by varying the numeric suffix.
+    """
+    col_names = {c.name for c in table.columns}
+    if not all(n in col_names for n in _NAME_COLUMNS) \
+            or _EMAIL_COLUMN not in col_names:
+        return
+    if _is_pinned(overrides, table.name, _EMAIL_COLUMN):
+        return
+    # FK on the email column means some parent table's value owns it.
+    fk_cols = {c for fk in table.foreign_keys for c in fk.columns}
+    if _EMAIL_COLUMN in fk_cols:
+        return
+
+    seen: set[str] = set()
+    for row in rows:
+        first = row.get("first_name")
+        last = row.get("last_name")
+        if not first or not last:
+            continue
+        local_base = f"{_slugify_name(str(first))}.{_slugify_name(str(last))}"
+        if not local_base or local_base == ".":
+            continue  # pathological names, leave existing email
+        # RFC 5321: local part ≤ 64 chars. Leave room for a 3-digit suffix.
+        local_base = local_base[:60]
+        candidate = f"{local_base}@example.com"
+        if candidate in seen:
+            for _ in range(50):
+                suffix = rng.randint(1, 9999)
+                candidate = f"{local_base}{suffix}@example.com"
+                if candidate not in seen:
+                    break
+        seen.add(candidate)
+        row[_EMAIL_COLUMN] = candidate

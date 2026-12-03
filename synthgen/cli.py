@@ -107,11 +107,18 @@ def generate(
     if schema_path and openapi_source:
         raise click.ClickException("Pass --schema OR --openapi, not both.")
 
-    # Load + validate overrides (joint_groups raise here, which is the gate).
+    # Load + validate overrides. If --overrides wasn't passed, look
+    # for a ./synthgen.yaml in the current directory and auto-load it
+    # (convention over configuration — one-less flag for the common case).
     overrides = None
-    if overrides_path:
+    effective_overrides_path = overrides_path
+    if effective_overrides_path is None and os.path.isfile("./synthgen.yaml"):
+        effective_overrides_path = "./synthgen.yaml"
+        click.echo("Auto-loaded ./synthgen.yaml  "
+                   "(pass --overrides to use a different file)")
+    if effective_overrides_path:
         try:
-            overrides = Overrides.from_yaml(overrides_path)
+            overrides = Overrides.from_yaml(effective_overrides_path)
         except ValueError as e:
             raise click.ClickException(str(e))
 
@@ -228,6 +235,95 @@ def _stringify(value: Any) -> Any:
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value
+
+
+# ----------------------------------------------------------------------
+# `synthgen demo` — zero-flag first run
+# ----------------------------------------------------------------------
+@main.command("demo")
+@click.option("--out", "out_dir", default=None,
+              type=click.Path(file_okay=False, writable=True),
+              help="Where to write. Defaults to a temp directory.")
+@click.option("--rows", default=25, show_default=True, type=int,
+              help="Rows per table.")
+@click.option("--format", "output_format", default="json", show_default=True,
+              type=click.Choice(["csv", "json"], case_sensitive=False))
+def demo_cmd(out_dir, rows, output_format):
+    """Generate sample data from a bundled schema. No setup required.
+
+    Runs the bundled HR example (3 FK-linked tables) so you can see what
+    output looks like before wiring up your own schema.
+    """
+    import tempfile
+    from importlib import resources
+
+    if rows > COMMUNITY_ROW_CAP:
+        raise click.ClickException(
+            f"Row cap: this edition generates at most {COMMUNITY_ROW_CAP} "
+            f"rows per table (asked for {rows}). Lower --rows to continue."
+        )
+
+    # Read the bundled schema out of package data so this works from any
+    # directory and from inside a wheel.
+    try:
+        schema_text = (
+            resources.files("synthgen")
+            .joinpath("examples/hr_schema.sql")
+            .read_text(encoding="utf-8")
+        )
+    except (FileNotFoundError, ModuleNotFoundError, AttributeError) as e:
+        raise click.ClickException(
+            f"Bundled demo schema is missing from this install ({e}). "
+            f"Reinstall with: pip install --force-reinstall schema-to-synth"
+        )
+
+    if out_dir is None:
+        out_dir = tempfile.mkdtemp(prefix="synthgen-demo-")
+
+    click.echo(f"synthgen demo  (v{__version__})")
+    click.echo("Schema: bundled HR example "
+               "(departments \u2192 employees \u2192 payroll_events)")
+    click.echo()
+
+    schema = SQLIngester().ingest(schema_text)
+    generator = SchemaOnlyGenerator(seed=42, policy=Policy.strict())
+    data = generator.generate(schema, rows_per_table=rows)
+
+    os.makedirs(out_dir, exist_ok=True)
+    for table_name, rows_list in data.items():
+        safe = table_name.replace(".", "__")
+        path = os.path.join(out_dir, f"{safe}.{output_format.lower()}")
+        if output_format.lower() == "csv":
+            _write_csv(path, rows_list)
+        else:
+            _write_json(path, rows_list)
+        click.echo(f"  \u2192 {len(rows_list):>4} rows  {path}")
+
+    # Demo writes a manifest too — provenance is a headline feature and
+    # the first-run experience should show it, not hide it.
+    manifest = build_manifest(
+        source_type="sql",
+        source_path="<bundled hr_schema.sql>",
+        seed=42,
+        policy=Policy.strict(),
+        row_counts={k: len(v) for k, v in data.items()},
+        classification=f"SYNTHETIC \u2014 not personal data "
+                       f"(synthgen {EDITION} v{__version__}, schema-only)",
+    )
+    manifest_path = write_manifest(manifest, out_dir)
+    click.echo(f"  \u2192 manifest  {manifest_path}")
+
+    # Show one row so the user sees the shape without opening a file.
+    employees = data.get("employees") or next(iter(data.values()), [])
+    if employees:
+        click.echo()
+        click.echo("Sample row:")
+        for k, v in list(employees[0].items())[:8]:
+            click.echo(f"  {k:<18} {v}")
+
+    click.echo()
+    click.echo("Next: point it at your own schema \u2014")
+    click.echo("  synthgen generate --schema your_schema.sql --out out/")
 
 
 if __name__ == "__main__":

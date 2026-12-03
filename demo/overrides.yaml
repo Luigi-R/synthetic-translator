@@ -1,0 +1,27 @@
+# Overrides for the HR demo — makes the output look realistic on
+# camera. Clamps salaries to a believable band, weights status toward
+# "active" (what real HR data looks like), weights payroll event types
+# so "payment" dominates.
+
+tables:
+  employees:
+    columns:
+      salary:
+        min: 42000
+        max: 285000
+      status:
+        values:
+          active: 0.85
+          leave: 0.07
+          terminated: 0.08
+
+  payroll_events:
+    columns:
+      amount:
+        min: 1500
+        max: 8500
+      event_type:
+        values:
+          payment: 0.90
+          bonus: 0.07
+          adjustment: 0.03

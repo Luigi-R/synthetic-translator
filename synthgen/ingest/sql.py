@@ -27,6 +27,7 @@ import sqlglot
 from sqlglot import exp
 
 from synthgen.ingest.base import Ingester
+from synthgen.ir.heuristics import infer_semantic_hint
 from synthgen.ir.models import (
     Column,
     DataType,
@@ -91,40 +92,6 @@ _TYPE_MAP: dict[str, DataType] = {
 # Name-based semantic hint inference. Ordered most-specific first so that
 # "email_address" hits EMAIL before FULL_NAME catches "address".
 # Each entry: (compiled regex on the *normalized* column name, hint).
-_SEMANTIC_PATTERNS: list[tuple[re.Pattern[str], SemanticHint]] = [
-    (re.compile(r"(^|_)email(_|$)"), SemanticHint.EMAIL),
-    (re.compile(r"(^|_)first[_]?name(_|$)"), SemanticHint.FIRST_NAME),
-    (re.compile(r"(^|_)last[_]?name(_|$)|(^|_)surname(_|$)"), SemanticHint.LAST_NAME),
-    (re.compile(r"(^|_)(full[_]?)?name$"), SemanticHint.FULL_NAME),
-    (re.compile(r"(^|_)user[_]?name(_|$)|(^|_)login(_|$)"), SemanticHint.USERNAME),
-    (re.compile(r"(^|_)phone(_|$)|(^|_)mobile(_|$)|(^|_)tel(_|$)"), SemanticHint.PHONE),
-    (re.compile(r"(^|_)street(_|$)|(^|_)address(_line)?(_|$)"), SemanticHint.STREET_ADDRESS),
-    (re.compile(r"(^|_)city(_|$)|(^|_)town(_|$)"), SemanticHint.CITY),
-    (re.compile(r"(^|_)state(_|$)|(^|_)province(_|$)|(^|_)region(_|$)"), SemanticHint.STATE),
-    (re.compile(r"(^|_)country(_|$)"), SemanticHint.COUNTRY),
-    (re.compile(r"(^|_)(zip|postal)[_]?code(_|$)|(^|_)postcode(_|$)"), SemanticHint.POSTAL_CODE),
-    (re.compile(r"(^|_)company(_|$)|(^|_)employer(_|$)|(^|_)organization(_|$)"), SemanticHint.COMPANY),
-    (re.compile(r"(^|_)job[_]?title(_|$)|(^|_)position(_|$)|(^|_)role(_|$)"), SemanticHint.JOB_TITLE),
-    (re.compile(r"(^|_)url(_|$)|(^|_)website(_|$)|(^|_)link(_|$)"), SemanticHint.URL),
-    (re.compile(r"(^|_)ip[_]?(address)?(_|$)"), SemanticHint.IP_ADDRESS),
-    (re.compile(r"(^|_)(price|amount|cost|total)(_|$)"), SemanticHint.PRICE),
-    (re.compile(r"(^|_)currency(_|$)"), SemanticHint.CURRENCY),
-    (re.compile(r"(^|_)lat(itude)?(_|$)"), SemanticHint.LATITUDE),
-    (re.compile(r"(^|_)lon(gitude)?(_|$)|(^|_)lng(_|$)"), SemanticHint.LONGITUDE),
-    (re.compile(r"(^|_)created(_at|_on|_date)?$"), SemanticHint.CREATED_AT),
-    (re.compile(r"(^|_)updated(_at|_on|_date)?$|(^|_)modified(_at|_on|_date)?$"), SemanticHint.UPDATED_AT),
-]
-
-
-def _infer_semantic_hint(column_name: str) -> Optional[SemanticHint]:
-    """Guess a semantic hint from the column name. None if nothing matches."""
-    normalized = column_name.lower()
-    for pattern, hint in _SEMANTIC_PATTERNS:
-        if pattern.search(normalized):
-            return hint
-    return None
-
-
 def _normalize_type(type_expr: exp.DataType) -> tuple[DataType, Optional[int], Optional[int], Optional[int]]:
     """Normalize a sqlglot DataType expression to (canonical, max_length, precision, scale)."""
     if type_expr is None:
@@ -312,7 +279,7 @@ class SQLIngester(Ingester):
             precision=precision,
             scale=scale,
             allowed_values=allowed_values,
-            semantic_hint=_infer_semantic_hint(name),
+            semantic_hint=infer_semantic_hint(name),
         )
 
     @staticmethod

@@ -15,6 +15,7 @@ This file is the ground truth for this edition's surface:
 from __future__ import annotations
 
 import json
+import re
 import pathlib
 
 import pytest
@@ -25,6 +26,8 @@ from synthgen.cli import main
 
 # Phrase that appears in every "feature not included" error message.
 _NOT_INCLUDED = "not included in this edition"
+# Phrase that opens every row-cap refusal.
+_ROW_CAP = "Row cap:"
 
 
 _SCHEMA = """
@@ -51,14 +54,14 @@ CREATE TABLE order_items (
 # Version + CLI wiring
 # ----------------------------------------------------------------------
 def test_version_tag():
-    assert __version__ == "0.1.0"
+    assert re.match(r"^\d+\.\d+\.\d+", __version__), __version__
 
 
 def test_cli_version_flag():
     runner = CliRunner()
     r = runner.invoke(main, ["--version"])
     assert r.exit_code == 0
-    assert "0.1.0" in r.output
+    assert __version__ in r.output
     assert "community" in r.output.lower()
 
 
@@ -144,7 +147,7 @@ def test_rows_above_cap_rejected(tmp_path):
     ])
     assert r.exit_code != 0
     assert str(COMMUNITY_ROW_CAP) in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 def test_overrides_rows_above_cap_rejected(tmp_path):
@@ -163,7 +166,7 @@ def test_overrides_rows_above_cap_rejected(tmp_path):
     ])
     assert r.exit_code != 0
     assert "500" in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 # ----------------------------------------------------------------------
@@ -218,7 +221,7 @@ def test_joint_groups_in_overrides_refused(tmp_path):
     ])
     assert r.exit_code != 0
     assert "joint_groups" in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 def test_relationships_in_overrides_refused(tmp_path):
@@ -241,7 +244,7 @@ def test_relationships_in_overrides_refused(tmp_path):
     ])
     assert r.exit_code != 0
     assert "relationships" in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 # ----------------------------------------------------------------------
@@ -256,7 +259,7 @@ def test_pro_subcommand_refused(cmd):
     runner = CliRunner()
     r = runner.invoke(main, cmd)
     assert r.exit_code != 0
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
     assert _NOT_INCLUDED in r.output
 
 
@@ -275,7 +278,7 @@ def test_parquet_refused(tmp_path):
     ])
     assert r.exit_code != 0
     assert "Parquet" in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 def test_stream_refused(tmp_path):
@@ -290,7 +293,7 @@ def test_stream_refused(tmp_path):
     ])
     assert r.exit_code != 0
     assert "Streaming" in r.output
-    assert _NOT_INCLUDED in r.output or "caps generation" in r.output
+    assert _NOT_INCLUDED in r.output or _ROW_CAP in r.output
 
 
 # ----------------------------------------------------------------------
@@ -311,5 +314,5 @@ def test_direct_generator_honors_cap():
     from synthgen.ingest.sql import SQLIngester
     schema = SQLIngester().ingest("CREATE TABLE t (id INT);")
     gen = SchemaOnlyGenerator(seed=0)
-    with pytest.raises(ValueError, match="caps generation"):
+    with pytest.raises(ValueError, match=_ROW_CAP):
         gen.generate(schema, rows_per_table=200)

@@ -56,6 +56,21 @@ class RunManifest:
         return json.dumps(asdict(self), indent=2, sort_keys=False)
 
 
+# Manifests are artifacts people share (attached to tickets, committed
+# to test-fixture repos, handed to auditors). The machine name is
+# identifying metadata that has no bearing on reproducibility, so it is
+# OFF by default. Set SYNTHGEN_MANIFEST_HOSTNAME=1 when you specifically
+# want run-provenance tied to a host.
+def _environment_block() -> dict[str, str]:
+    env = {
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+    }
+    if os.environ.get("SYNTHGEN_MANIFEST_HOSTNAME") == "1":
+        env["hostname"] = socket.gethostname()
+    return env
+
+
 def build_manifest(
     source_type: str,
     source_path: str,
@@ -77,11 +92,7 @@ def build_manifest(
         row_counts=dict(row_counts),
         tables=list(row_counts.keys()),
         rng_locale=rng_locale,
-        environment={
-            "python": sys.version.split()[0],
-            "platform": platform.platform(),
-            "hostname": socket.gethostname(),
-        },
+        environment=_environment_block(),
     )
     if classification is not None:
         kwargs["classification"] = classification

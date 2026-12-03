@@ -81,6 +81,7 @@ class SemanticHint(str, Enum):
     IP_ADDRESS = "ip_address"
     CURRENCY = "currency"
     PRICE = "price"
+    SALARY = "salary"
     LATITUDE = "latitude"
     LONGITUDE = "longitude"
     CREATED_AT = "created_at"
